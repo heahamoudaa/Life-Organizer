@@ -12,6 +12,11 @@ class SpeechService {
   }) async {
     await _speech.listen(
       localeId: localeId,
+      listenFor: const Duration(minutes: 2),
+      pauseFor: const Duration(seconds: 10),
+      listenMode: ListenMode.dictation,
+      partialResults: true,
+      cancelOnError: false,
       onResult: (result) => onWords(result.recognizedWords),
     );
     onStatus(true);
