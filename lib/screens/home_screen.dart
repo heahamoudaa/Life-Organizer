@@ -24,6 +24,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _listening = false;
   bool _english = false;
   String _filter = 'all';
+  String _voiceBaseText = '';
+  String _voiceSessionText = '';
+  String _voiceLastResult = '';
 
   bool get _isArabic => !_english;
   String tr(String ar, String en) => _isArabic ? ar : en;
@@ -80,6 +83,9 @@ class _HomeScreenState extends State<HomeScreen> {
       await _speech.stop((v) => setState(() => _listening = v));
       return;
     }
+    _voiceBaseText = _controller.text.trim();
+    _voiceSessionText = '';
+    _voiceLastResult = '';
     final ok = await _speech.initialize();
     if (!ok) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -88,7 +94,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     await _speech.listen(
       localeId: _isArabic ? 'ar-EG' : 'en-US',
-      onWords: (words) => _controller.text = words,
+      onWords: (words) {
+        final incoming = words.trim();
+        if (incoming.isEmpty) return;
+
+        if (incoming.startsWith(_voiceLastResult)) {
+          _voiceSessionText = incoming;
+        } else if (_voiceLastResult.startsWith(incoming)) {
+          return;
+        } else {
+          final oldParts = _voiceSessionText.split(RegExp(r'\\s+'));
+          final newParts = incoming.split(RegExp(r'\\s+'));
+          var overlap = 0;
+          final maxOverlap = oldParts.length < newParts.length ? oldParts.length : newParts.length;
+          for (var count = 1; count <= maxOverlap; count++) {
+            final oldTail = oldParts.skip(oldParts.length - count).join(' ').toLowerCase();
+            final newHead = newParts.take(count).join(' ').toLowerCase();
+            if (oldTail == newHead) overlap = count;
+          }
+          _voiceSessionText = [
+            _voiceSessionText,
+            newParts.skip(overlap).join(' '),
+          ].where((part) => part.isNotEmpty).join(' ').trim();
+        }
+        _voiceLastResult = incoming;
+        _controller.text = [
+          _voiceBaseText,
+          _voiceSessionText,
+        ].where((part) => part.isNotEmpty).join(' ').trim();
+        _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+      },
       onStatus: (v) { if (mounted) setState(() => _listening = v); },
     );
     if (mounted) setState(() => _listening = true);
